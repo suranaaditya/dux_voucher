@@ -82,6 +82,9 @@ dux_voucher/                              repo root (pyproject, README, CLAUDE.m
         │   ├── trial_balance.py               whitelisted API behind the TB page;
         │   │                                  every endpoint calls require_access()
         │   ├── tb_aggregate.py                monthly pre-aggregation + nightly job
+        │   ├── cancelled_vouchers.py          the one rule every report reads by: a GL
+        │   │                                  row is left out when its voucher is
+        │   │                                  cancelled (docstatus 2)
         │   └── student_ledger.py              students as GL parties: balances,
         │                                      JE/PE guards, one-time migrate()
         ├── doctype/
@@ -151,19 +154,24 @@ dux_voucher/                              repo root (pyproject, README, CLAUDE.m
         │   ├── test_ex_student_batch_import.py  7 tests (batch CSV importer guards:
         │   │                                  write on the batch, create on Ex
         │   │                                  Student, the caller's own fresh upload)
-        │   └── test_trial_balance_views.py    71 tests (every view carries the
-        │                                      prior-year P&L and ties; Cost Center /
-        │                                      Project on a trust; By Party as a net;
-        │                                      comparison bounds; Excel labels; a
-        │                                      column per company adds up to the
-        │                                      consolidated figure, each company's
-        │                                      groups roll up as in its own chart,
-        │                                      accounts filed apart stay apart;
-        │                                      Compare = Company, workbook by company;
-        │                                      a party's ledger account; an Account →
-        │                                      Party row names its company; workbook
-        │                                      prints a page wide, names starting
-        │                                      with "=" stay text)
+        │   ├── test_trial_balance_views.py    71 tests (every view carries the
+        │   │                                  prior-year P&L and ties; Cost Center /
+        │   │                                  Project on a trust; By Party as a net;
+        │   │                                  comparison bounds; Excel labels; a
+        │   │                                  column per company adds up to the
+        │   │                                  consolidated figure, each company's
+        │   │                                  groups roll up as in its own chart,
+        │   │                                  accounts filed apart stay apart;
+        │   │                                  Compare = Company, workbook by company;
+        │   │                                  a party's ledger account; an Account →
+        │   │                                  Party row names its company; workbook
+        │   │                                  prints a page wide, names starting
+        │   │                                  with "=" stay text)
+        │   └── test_cancelled_vouchers.py     19 tests (a cancelled voucher is left
+        │                                      out by its document's state: the rule's
+        │                                      text, every query that carries it, and
+        │                                      real GL rows for a voucher cancelled
+        │                                      under the immutable ledger)
         └── utils.py                           cancel cascade for PE/JE + income JE
 ```
 
@@ -428,9 +436,16 @@ retroactive for existing entries.
 - **RGI house convention (inverted To/By)** — applies to the party
   ledger and to Bank/Cash accounts (Cash & Bank Book): Dr → "By",
   Cr → "To". Plain non-bank account views keep the textbook rule.
-- **Cancelled vouchers hidden** — ERPNext keeps the original GL rows
-  *and* posts sign-flipped reversals, **both with `is_cancelled=0`**.
-  Filter on the parent's `docstatus=2` instead, joining GL Entry → PE/JE.
+- **Cancelled vouchers hidden** — a voucher cancelled while ERPNext's
+  *immutable ledger* setting was on keeps the original GL rows *and*
+  sign-flipped reversals dated the day of the cancel, **both with
+  `is_cancelled=0`**, for good. Filter on the voucher's own
+  `docstatus=2` instead. The rule is written once, in
+  `api/cancelled_vouchers.py` → `live_only(alias)`, for every submittable
+  voucher type found in the ledger (not only PE/JE), and the Ledger
+  Statement, Party Ledger, Cash & Bank Book, Party TB, **Day Book** and
+  the Dux Trial Balance all read by it — so a row on one never opens an
+  empty other.
 - **Responsive** — all five report pages shrink to fit narrow screens
   via two `@media` breakpoints, and long unbroken UPI/reference strings
   in remark rows wrap (`overflow-wrap:anywhere`) instead of setting the
@@ -694,10 +709,22 @@ to the consolidated figure in signed terms.
   Without it this ledger reads ~68 crore out of balance — which is
   exactly what ERPNext's own TB shows, unexplained. No Period Closing
   Voucher has ever been run here, so the reset happens at query time.
-- **Cancelled entries: `is_cancelled = 0` alone is sufficient.** Measured
-  across 5,088,888 GL rows — zero live rows have a cancelled parent
-  JE/PE. The reversal carries the ORIGINAL posting date, so cancelling a
-  back-dated voucher today never leaks into today.
+- **Cancelled entries: `is_cancelled = 0` alone is NOT sufficient.** An
+  earlier note here said it was, measured on the dev ledger (5,088,888 GL
+  rows, zero live rows with a cancelled parent). Dev never ran with the
+  *immutable ledger* on. A site that did keeps, for every voucher
+  cancelled in that window, the original rows and a reversal dated the
+  day of the cancel, all unflagged: on production that was 13% of the
+  live ledger across six voucher types. Counted, the pair inflates Debit
+  and Credit alike and puts a dead voucher into any balance struck
+  between its date and its cancel date — re-done opening entries made an
+  April-end Trial Balance wrong on thousands of accounts — while the
+  ledger pages showed nothing, so the row opened an empty ledger. The
+  live slice, the carry-forward and the aggregate build all add
+  `cancelled_vouchers.live_only("gle")`. It costs about a tenth of a
+  second per company query. After deploying a change to that rule the
+  aggregate must be rebuilt over its whole span (the `v1_8` patch does
+  it); the nightly job only refreshes two months.
 - **One wide `company IN (...)` GROUP BY is pathological here.** 69
   companies took 38–77s and blew gunicorn's 120s worker timeout, which
   surfaced as a bare "Internal Server Error" with nothing in the Error
@@ -1147,6 +1174,7 @@ Notable cross-cutting files when you need to find something fast:
 | Trial Balance page (the primary UI) | `dux_voucher/dux_voucher/page/dux_trial_balance/dux_trial_balance.js` |
 | Trial Balance API + role guards | `dux_voucher/dux_voucher/api/trial_balance.py` |
 | TB monthly aggregate + nightly job | `dux_voucher/dux_voucher/api/tb_aggregate.py` |
+| Which GL rows count as live (cancelled-voucher rule, all reports) | `dux_voucher/dux_voucher/api/cancelled_vouchers.py` → `live_only` |
 | TB Excel export | `reports_export.py` → `export_trial_balance_xlsx` |
 | Voucher controllers | `dux_voucher/dux_voucher/doctype/{payment,receipt}_voucher/` |
 | Ex-student lifecycle | `dux_voucher/dux_voucher/doctype/ex_student*/` |
