@@ -31,6 +31,7 @@
   "col_break_4",
   "from_je",
   "to_je",
+  "hand_booked_je",
   "amended_from"
  ],
  "fields": [
@@ -195,6 +196,15 @@
    "read_only": 1
   },
   {
+   "description": "Set when the other company had already booked this transfer by hand and it was closed against that entry. No journal entry was posted for it.",
+   "fieldname": "hand_booked_je",
+   "fieldtype": "Data",
+   "label": "Already Booked By Hand In (Other Company)",
+   "no_copy": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
    "fieldname": "amended_from",
    "fieldtype": "Link",
    "label": "Amended From",
@@ -209,7 +219,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-04-07 23:23:28.215822",
+ "modified": "2026-11-29 15:45:00.000000",
  "modified_by": "Administrator",
  "module": "Dux Voucher",
  "name": "Inter-Company Transfer",

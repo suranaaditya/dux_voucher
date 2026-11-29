@@ -21,7 +21,17 @@ def on_journal_entry_cancel(doc, method):
     way (Student Fee Refund.income_je) rather than via custom_source_voucher.
     Cancelling it must NOT cancel the refund; it just clears the booking so
     the operator can re-book. Handle that first, then return.
+
+    An entry an Inter-Company Transfer was closed against (the other
+    company had booked it by hand) is referenced from the transfer too.
+    Cancelling it leaves the transfer without its other side, so the
+    transfer goes back to pending. That runs before the guard below: a
+    Receipt Voucher cancelling its own backend entry arrives with the flag
+    set, and it is exactly such an entry a transfer is closed against.
     """
+    from dux_voucher.dux_voucher.api import ic_hand_booking
+    ic_hand_booking.reopen_for_cancelled_entry(doc.name)
+
     if frappe.flags.in_dux_voucher_cancel:
         return
 

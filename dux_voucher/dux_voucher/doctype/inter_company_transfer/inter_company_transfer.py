@@ -138,6 +138,75 @@ class InterCompanyTransfer(Document):
 		return to_je_name
 
 	# ──────────────────────────────────────────────────────────────
+	# STAGE 2, the other way — the other company booked it by hand
+	#
+	# The other company often enters the money straight from its bank
+	# statement, on its own branch ledger, and never opens the transfer.
+	# Confirming such a transfer would book the same money twice. It is
+	# closed against the entry that already exists instead: nothing is
+	# posted, the transfer records which journal entry carries its
+	# mirror. See api/ic_hand_booking.py for what qualifies.
+	# ──────────────────────────────────────────────────────────────
+	@frappe.whitelist()
+	def close_as_booked_by_hand(self, journal_entry):
+		from dux_voucher.dux_voucher.api import ic_hand_booking as hand
+
+		if not hand.field_ready():
+			frappe.throw(_("This needs a database update first (bench migrate)."))
+		if not journal_entry:
+			frappe.throw(_("Select the journal entry that already booked this transfer."))
+
+		# Lock the transfer and the entry: two people closing two transfers
+		# against one line of one entry must not both get through.
+		now = frappe.db.get_value(
+			"Inter-Company Transfer", self.name, ["docstatus", "mirror_status"],
+			as_dict=True, for_update=True)
+		if not now or now.docstatus != 1:
+			frappe.throw(_("Inter-Company Transfer must be submitted first"))
+		if now.mirror_status == "Completed":
+			frappe.throw(_("This transfer has already been confirmed"))
+		if now.mirror_status == "Cancelled":
+			frappe.throw(_("This transfer has been cancelled"))
+
+		other_company = hand.other_company(self)
+		self._validate_user_can_confirm(other_company)
+		frappe.db.sql("SELECT name FROM `tabJournal Entry` WHERE name = %s FOR UPDATE",
+			(journal_entry,))
+		line = hand.matching_line(self, journal_entry)
+
+		frappe.db.set_value("Inter-Company Transfer", self.name, {
+			hand.FIELD: journal_entry,
+			"mirror_status": "Completed",
+		})
+		self.add_comment("Info", _(
+			"Closed without a new entry: {0} had already booked this in {1} "
+			"({2}, {3}). Closed by {4}.").format(
+				other_company, journal_entry, line.account,
+				frappe.utils.formatdate(line.posting_date), frappe.session.user))
+		return journal_entry
+
+	@frappe.whitelist()
+	def reopen_hand_booking(self):
+		"""Undo close_as_booked_by_hand: the transfer is pending again."""
+		from dux_voucher.dux_voucher.api import ic_hand_booking as hand
+
+		if not hand.field_ready():
+			frappe.throw(_("This needs a database update first (bench migrate)."))
+		now = frappe.db.get_value(
+			"Inter-Company Transfer", self.name, ["docstatus", "mirror_status", hand.FIELD],
+			as_dict=True, for_update=True)
+		if not now or now.docstatus != 1 or not now.get(hand.FIELD):
+			frappe.throw(_("This transfer was not closed against a hand-booked entry."))
+
+		self._validate_user_can_confirm(hand.other_company(self))
+		frappe.db.set_value("Inter-Company Transfer", self.name, {
+			hand.FIELD: None,
+			"mirror_status": "Pending Review",
+		})
+		self.add_comment("Info", _("Reopened by {0}: no longer closed against {1}.").format(
+			frappe.session.user, now.get(hand.FIELD)))
+
+	# ──────────────────────────────────────────────────────────────
 	# Stage 1 JE — Initiating company
 	# ──────────────────────────────────────────────────────────────
 	def _create_initiator_je(self):
