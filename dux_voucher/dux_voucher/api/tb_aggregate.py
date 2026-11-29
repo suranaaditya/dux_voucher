@@ -22,6 +22,8 @@ import frappe
 from frappe import _
 from frappe.utils import getdate, now_datetime, add_months
 
+from dux_voucher.dux_voucher.api import cancelled_vouchers
+
 AGG_DOCTYPE = "Dux TB Period Balance"
 
 
@@ -100,7 +102,10 @@ def _rebuild(companies, from_period=None, to_period=None, commit=True, stamp=Tru
     total_rows = 0
     for company in companies:
         params = {"company": company}
-        where = ["gle.is_cancelled = 0", "gle.company = %(company)s"]
+        # The same rows the live path reads: a voucher cancelled under the
+        # immutable ledger is left out by its document's state.
+        where = ["gle.is_cancelled = 0", "gle.company = %(company)s",
+                 cancelled_vouchers.live_only("gle")]
         if from_period:
             params["frm"] = f"{from_period}-01"
             where.append("gle.posting_date >= %(frm)s")

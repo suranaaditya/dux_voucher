@@ -12,3 +12,4 @@ dux_voucher.dux_voucher.patches.v1_4.seed_student_fee_refund_rule
 dux_voucher.dux_voucher.patches.v1_5.seed_trial_balance_roles
 dux_voucher.dux_voucher.patches.v1_6.create_student_party_type
 dux_voucher.dux_voucher.patches.v1_7.seed_student_journal_voucher_rule
+dux_voucher.dux_voucher.patches.v1_8.rebuild_tb_aggregate_without_cancelled_vouchers

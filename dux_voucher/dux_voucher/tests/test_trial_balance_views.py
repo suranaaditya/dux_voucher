@@ -18,6 +18,22 @@ import frappe
 from dux_voucher.dux_voucher.api import reports_export
 from dux_voucher.dux_voucher.report.dux_trial_balance import dux_trial_balance as tb
 
+# Which voucher types the ledger holds is read from the ledger itself; these
+# tests mock it, so the list is fixed here (tests/test_cancelled_vouchers.py
+# covers the rule).
+_VOUCHER_TYPES = mock.patch(
+    "dux_voucher.dux_voucher.api.cancelled_vouchers.voucher_types",
+    return_value=["Journal Entry", "Payment Entry"])
+
+
+def setUpModule():
+    _VOUCHER_TYPES.start()
+
+
+def tearDownModule():
+    _VOUCHER_TYPES.stop()
+
+
 F = ('{"company": ["College A"], "view": "By Account", '
      '"from_date": "2026-04-01", "to_date": "2027-03-31"}')
 ENGINE = "dux_voucher.dux_voucher.report.dux_trial_balance.dux_trial_balance.execute"

@@ -16,6 +16,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
+from dux_voucher.dux_voucher.api import cancelled_vouchers
 from dux_voucher.dux_voucher.report.dux_trial_balance.dux_trial_balance import (
     execute as _execute,
     expand_company,
@@ -263,12 +264,13 @@ def get_party_account(company=None, party_type=None, party=None):
     if _ledger_companies([company]) != {company}:
         return None
     _guard(frappe._dict(company=[company]))
-    row = frappe.db.sql("""
-        SELECT account
-        FROM `tabGL Entry`
-        WHERE company = %s AND party_type = %s AND party = %s AND is_cancelled = 0
-        GROUP BY account
-        ORDER BY COUNT(*) DESC, account
+    row = frappe.db.sql(f"""
+        SELECT gle.account
+        FROM `tabGL Entry` gle
+        WHERE gle.company = %s AND gle.party_type = %s AND gle.party = %s
+          AND gle.is_cancelled = 0 AND {cancelled_vouchers.live_only("gle")}
+        GROUP BY gle.account
+        ORDER BY COUNT(*) DESC, gle.account
         LIMIT 1
     """, (company, party_type, party))
     return row[0][0] if row else None

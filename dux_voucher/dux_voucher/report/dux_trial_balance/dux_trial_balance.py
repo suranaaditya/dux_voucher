@@ -16,11 +16,14 @@ Views
     By Company       one row per company, for multi-company and trust views
 
 Design notes that are load-bearing
-    * Cancelled entries are excluded on ``is_cancelled = 0`` alone. This was
-      measured, not assumed: across 5,088,888 GL rows on the dev site there
-      are zero live rows whose parent JE/PE is cancelled. ERPNext v16 posts
-      the reversal on the ORIGINAL posting date and flags both sides, so a
-      voucher cancelled today never leaks into today's period.
+    * A cancelled voucher is left out by its document's own state, not by
+      ``is_cancelled = 0`` alone (api/cancelled_vouchers.py). A voucher
+      cancelled while ERPNext's immutable ledger was on keeps its original
+      rows AND a reversal dated the day of the cancel, both unflagged. The
+      pair nets to nil in the end, but it is added to Debit and to Credit,
+      and a balance struck between the two dates still carries the voucher.
+      An earlier note here said no such row existed; that was measured on a
+      ledger that had never run with the setting on.
     * There is no fiscal-year clamp. ERPNext's ``validate_filters`` silently
       rewrites an out-of-year range back into the fiscal year; we accept any
       range and treat fiscal year as a preset that fills the dates.
@@ -32,6 +35,8 @@ Design notes that are load-bearing
 import frappe
 from frappe import _
 from frappe.utils import flt, formatdate, getdate
+
+from dux_voucher.dux_voucher.api import cancelled_vouchers
 
 VIEW_ACCOUNT = "By Account"
 VIEW_PARTY = "By Party"
@@ -485,7 +490,8 @@ def _gl_aggregate_one(company, group_cols, filters, opening):
         "to_date": filters.to_date,
     }
 
-    where = ["gle.company = %(company)s", "gle.is_cancelled = 0"]
+    where = ["gle.company = %(company)s", "gle.is_cancelled = 0",
+             cancelled_vouchers.live_only("gle")]
     joins = ""
 
     if opening:
@@ -1152,6 +1158,7 @@ def _unclosed_pl_net(companies, filters):
             JOIN `tabAccount` acc ON acc.name = gle.account
             WHERE gle.company = %(company)s
               AND gle.is_cancelled = 0
+              AND {cancelled_vouchers.live_only("gle")}
               AND acc.root_type IN ('Income', 'Expense')
               AND ( gle.posting_date < %(from_date)s
                     OR (gle.is_opening = 'Yes'
