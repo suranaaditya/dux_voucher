@@ -73,6 +73,9 @@ dux_voucher/                              repo root (pyproject, README, CLAUDE.m
         │   ├── ex_student_recon.py            Ex-Students Receivable vs the students'
         │   │                                  ledgers; nightly gap alert
         │   ├── ic_transfer_api.py
+        │   ├── ic_hand_booking.py             a pending transfer the other company
+        │   │                                  already booked by hand: pairing, close
+        │   │                                  without posting, reopen
         │   ├── reports_api.py                 ledger / daybook / cashbook / party TB /
         │   │                                  student ledger data + T-account helper
         │   ├── reports_export.py              xlsx exports for those Pages
@@ -167,12 +170,18 @@ dux_voucher/                              repo root (pyproject, README, CLAUDE.m
         │   │                                  Party row names its company; workbook
         │   │                                  prints a page wide, names starting
         │   │                                  with "=" stay text)
-        │   └── test_cancelled_vouchers.py     19 tests (a cancelled voucher is left
-        │                                      out by its document's state: the rule's
-        │                                      text, every query that carries it, and
-        │                                      real GL rows for a voucher cancelled
-        │                                      under the immutable ledger)
-        └── utils.py                           cancel cascade for PE/JE + income JE
+        │   ├── test_cancelled_vouchers.py     19 tests (a cancelled voucher is left
+        │   │                                  out by its document's state: the rule's
+        │   │                                  text, every query that carries it, and
+        │   │                                  real GL rows for a voucher cancelled
+        │   │                                  under the immutable ledger)
+        │   └── test_ic_hand_booking.py        40 tests (a transfer the other company
+        │                                      booked by hand: the pairing, what the
+        │                                      close refuses, close / reopen, their
+        │                                      entry cancelled, real journal entries)
+        └── utils.py                           cancel cascade for PE/JE + income JE;
+                                               reopens a transfer whose hand-booked
+                                               entry is cancelled
 ```
 
 ---
@@ -280,6 +289,52 @@ a user's Company User Permissions allow (`ex_student_recon.permitted_companies`)
 Two-step settlement between sister companies (cash/bank movement on
 company A is acknowledged via confirmation on company B). Permission-
 scoped via custom hooks (`api/ic_transfer_api.py`).
+
+**A transfer the other company already booked by hand.** In practice
+company B often enters the money straight from its bank statement, with a
+Receipt or Payment Voucher on its own branch ledger, and never opens the
+transfer. It then sits at Pending Review for good, and **confirming it
+later books the same money twice**. Such a transfer is closed against the
+entry that already exists (`api/ic_hand_booking.py`):
+
+- **Nothing is posted.** The transfer stores the other company's journal
+  entry in `hand_booked_je` and becomes `Completed`. `to_je` stays empty,
+  which is how the two kinds of Completed are told apart.
+- **What qualifies:** a submitted Journal Entry of the other company, not
+  one a transfer posted, with a line on a ledger directly under its
+  Branch & Division group, on the mirror's side (credit when they
+  received, debit when they paid), for exactly the transfer's amount, and
+  that line not already used for another transfer.
+- **Whose ledger** (`ledger_standing`): the entry may sit on the ledger
+  the settings name for the company that raised the transfer (*theirs*)
+  or on one the settings do not mention at all (*unknown*: the company's
+  own name for that counterparty, which the mapping never learnt, and the
+  usual reason the transfer was never confirmed). It may **not** sit on a
+  ledger the settings give to a different company (*another*): round
+  amounts coincide, and that entry is the other company's money. A looser
+  first version paired 14 transfers that way on production.
+- **Who:** the same people who may Confirm (a Company user-permission for
+  the other company, or System Manager).
+- **Where:** the transfer form shows "Already Booked By Hand" beside
+  Confirm, and warns when an entry of the same amount is already in the
+  other company's books. The **ICT Pending Confirmation** report has
+  "Find Entries Already Booked", which pairs every pending transfer the
+  user can act on (same amount, nearest date within 7 days, one entry for
+  one transfer) and closes the ticked ones; only exact same-day pairs
+  with no equal alternative, on the ledger the settings name, are ticked
+  for the user. Each row shows the ledger they used and, where it
+  differs, the ledger a Confirm would have posted to.
+- **Undo:** "Reopen" on the form. Cancelling the other company's entry
+  reopens the transfer by itself (`utils.on_journal_entry_cancel`, before
+  the `in_dux_voucher_cancel` guard, because a Receipt Voucher cancelling
+  its own backend entry arrives with that flag set).
+- `hand_booked_je` is a **Data** field, deliberately not a Link: a Link
+  would make Frappe list the transfer among the entry's linked documents
+  and offer to cancel it along with the entry, which would cancel the
+  first company's own posting.
+- The lookup on every Journal Entry cancel is guarded by
+  `frappe.db.has_column`, so code pulled before `bench migrate` cannot
+  break a cancel.
 
 ### 4. Tally-style Pages — Day Book / Cash Book / Ledger / Party TB
 
@@ -1175,6 +1230,7 @@ Notable cross-cutting files when you need to find something fast:
 | Trial Balance API + role guards | `dux_voucher/dux_voucher/api/trial_balance.py` |
 | TB monthly aggregate + nightly job | `dux_voucher/dux_voucher/api/tb_aggregate.py` |
 | Which GL rows count as live (cancelled-voucher rule, all reports) | `dux_voucher/dux_voucher/api/cancelled_vouchers.py` → `live_only` |
+| Closing a transfer the other company booked by hand | `dux_voucher/dux_voucher/api/ic_hand_booking.py`; `doctype/inter_company_transfer/` → `close_as_booked_by_hand`, `reopen_hand_booking` |
 | TB Excel export | `reports_export.py` → `export_trial_balance_xlsx` |
 | Voucher controllers | `dux_voucher/dux_voucher/doctype/{payment,receipt}_voucher/` |
 | Ex-student lifecycle | `dux_voucher/dux_voucher/doctype/ex_student*/` |
