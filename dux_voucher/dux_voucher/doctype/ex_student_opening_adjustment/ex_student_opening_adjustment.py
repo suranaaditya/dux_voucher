@@ -62,6 +62,42 @@ def lock_students(names):
         frappe.db.sql('SELECT name FROM `tabEx Student` WHERE name IN %s FOR UPDATE', (names,))
 
 
+def student_facts(company, names, locking=False):
+    """Per student, in one query: balance in ``company``, write-offs,
+    first opening date, and any company the rows sit in other than that
+    one. Shared with the Ex Student Journal Voucher."""
+    names = tuple({n for n in names if n})
+    if not names:
+        return {}
+    out = {}
+    for s, row_company, balance, written_off, first_opening in frappe.db.sql(
+        '''
+        SELECT ex_student, company, SUM(debit - credit),
+               SUM(CASE WHEN voucher_type = 'Ex Student Writeoff' THEN credit - debit ELSE 0 END),
+               MIN(CASE WHEN voucher_type IN %s THEN posting_date END)
+        FROM `tabEx Student Ledger Entry`
+        WHERE ex_student IN %s AND is_cancelled = 0
+        GROUP BY ex_student, company
+        ''' + (' LOCK IN SHARE MODE' if locking else ''), (OPENING_VOUCHER_TYPES, names)):
+        f = out.setdefault(s, {})
+        if row_company == company:
+            f.update(balance=flt(balance), written_off=flt(written_off), first_opening=first_opening)
+        else:
+            f['other_company'] = row_company
+    return out
+
+
+def written_off_advance(facts, change):
+    """``(balance after, written off)`` when ``change`` (Dr raises what the
+    student owes, Cr lowers it) would leave a student in credit while part
+    of their dues was written off, else ``None`` (pure). Such a posting
+    would turn the write-off into a refundable advance."""
+    after = flt(facts.get('balance')) + flt(change)
+    if after < -0.005 and flt(facts.get('written_off')) > 0.005:
+        return after, flt(facts.get('written_off'))
+    return None
+
+
 class ExStudentOpeningAdjustment(Document):
 
     # ------------------------------------------------------------------
@@ -165,37 +201,19 @@ class ExStudentOpeningAdjustment(Document):
         """Per student, in one query: balance in this company, write-offs,
         first opening date, and any company the rows sit in other than this
         one."""
-        names = tuple({n for n in names if n})
-        if not names:
-            return {}
-        out = {}
-        for s, company, balance, written_off, first_opening in frappe.db.sql(
-            '''
-            SELECT ex_student, company, SUM(debit - credit),
-                   SUM(CASE WHEN voucher_type = 'Ex Student Writeoff' THEN credit - debit ELSE 0 END),
-                   MIN(CASE WHEN voucher_type IN %s THEN posting_date END)
-            FROM `tabEx Student Ledger Entry`
-            WHERE ex_student IN %s AND is_cancelled = 0
-            GROUP BY ex_student, company
-            ''' + (' LOCK IN SHARE MODE' if locking else ''), (OPENING_VOUCHER_TYPES, names)):
-            f = out.setdefault(s, {})
-            if company == self.company:
-                f.update(balance=flt(balance), written_off=flt(written_off), first_opening=first_opening)
-            else:
-                f['other_company'] = company
-        return out
+        return student_facts(self.company, names, locking=locking)
 
     def _refuse_written_off_advance(self, row, label, facts, change):
         """A correction that leaves a student in credit while part of their
         dues was written off would turn the write-off into a refundable
         advance: correct the write-off first."""
-        after = flt(facts.get('balance')) + flt(change)
-        if after < -0.005 and flt(facts.get('written_off')) > 0.005:
+        advance = written_off_advance(facts, change)
+        if advance:
             frappe.throw(_(
                 'Row {0}: this would leave {1} with an advance of {2}, but {3} of their dues was '
                 'written off. Cancel or amend the write-off first, so the expense is corrected '
                 'instead of becoming an advance that could be refunded.'
-            ).format(row.idx, label, _money(after), _money(facts.get('written_off'))))
+            ).format(row.idx, label, _money(advance[0]), _money(advance[1])))
 
     def before_submit(self):
         if not self.adjustments:

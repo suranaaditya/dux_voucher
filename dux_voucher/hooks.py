@@ -46,6 +46,8 @@ doc_events = {
     "Payment Voucher":     {"validate": _BACKDATING},
     "Receipt Voucher":     {"validate": _BACKDATING},
     "Ex Student Receipt":  {"validate": _BACKDATING},
+    "Ex Student Refund":   {"validate": _BACKDATING},
+    "Ex Student Journal Voucher": {"validate": _BACKDATING},
     "Student Fee Receipt": {"validate": _BACKDATING},
     "Student Journal Voucher": {"validate": _BACKDATING},
     "Purchase Order":      {"validate": _BACKDATING},

@@ -103,13 +103,24 @@ def import_from_csv(batch_name, file_url):
 
 
 def _parse_csv(content):
+    return _records(_csv_rows(content))
+
+
+def _csv_rows(content):
+    """The non-blank rows of delimited text, header row first, cells as
+    typed. The delimiter is sniffed: comma, tab, semicolon or pipe."""
     sample = content[:2048]
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=',\t;|')
     except csv.Error:
         dialect = csv.excel
     reader = csv.reader(io.StringIO(content), dialect=dialect)
-    raw = [r for r in reader if any((c or '').strip() for c in r)]
+    return [r for r in reader if any((c or '').strip() for c in r)]
+
+
+def _records(raw):
+    """One dict per data row, keyed by the lower-cased header (pure).
+    ``raw`` is a sheet's non-blank rows, header row first."""
     if not raw:
         return []
 
@@ -363,20 +374,29 @@ def _match_student(row, index):
     return None, _('give ex_student, student_id or student_name')
 
 
-def _read_own_upload(file_url, doc):
-    """The CSV the caller just uploaded for this batch or adjustment — never
-    another user's file, an old one, or one attached elsewhere."""
+def _own_upload(file_url, doc=None):
+    """``(row, File)`` for the file the caller just uploaded — never another
+    user's file, an old one, or one attached elsewhere. ``doc`` is the batch
+    or adjustment it was uploaded for; without one (an import started from
+    a list view) the file must not be attached to anything."""
     files = frappe.get_all('File', filters={'file_url': file_url, 'owner': frappe.session.user},
                            fields=['name', 'creation', 'attached_to_doctype', 'attached_to_name'],
                            order_by='creation desc', limit=1)
     if not files:
         frappe.throw(_('Upload the CSV file from this form, then import it.'))
     f = files[0]
-    if f.attached_to_doctype and (f.attached_to_doctype, f.attached_to_name) != (doc.doctype, doc.name):
+    home = (doc.doctype, doc.name) if doc is not None else None
+    if f.attached_to_doctype and (f.attached_to_doctype, f.attached_to_name) != home:
         frappe.throw(_('That file belongs to another document. Upload the CSV again here.'))
     if get_datetime(f.creation) < add_to_date(now_datetime(), hours=-1):
         frappe.throw(_('That upload is more than an hour old. Upload the CSV again.'))
-    file_doc = frappe.get_doc('File', f.name)
+    return f, frappe.get_doc('File', f.name)
+
+
+def _read_own_upload(file_url, doc):
+    """The CSV the caller just uploaded for this batch or adjustment — never
+    another user's file, an old one, or one attached elsewhere."""
+    f, file_doc = _own_upload(file_url, doc)
     content = file_doc.get_content()
     if isinstance(content, bytes):
         content = content.decode('utf-8-sig', errors='replace')

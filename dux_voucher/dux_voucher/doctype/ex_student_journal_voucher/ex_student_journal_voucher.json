@@ -1,0 +1,292 @@
+{
+ "actions": [],
+ "autoname": "naming_series:",
+ "creation": "2026-11-29 00:00:00",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "voucher_section",
+  "purpose",
+  "company",
+  "posting_date",
+  "voucher_col_break",
+  "ex_student",
+  "student_name",
+  "student_id",
+  "course",
+  "balance_html",
+  "heads_section",
+  "heads",
+  "amount_section",
+  "total_amount",
+  "preview_html",
+  "amount_col_break",
+  "control_account",
+  "remarks_section",
+  "remarks",
+  "tracking_section",
+  "balance_before",
+  "balance_after",
+  "tracking_col_break",
+  "is_posted",
+  "backend_je",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "default": "ESJ-.YYYY.-",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Series",
+   "no_copy": 1,
+   "options": "ESJ-.YYYY.-",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "voucher_section",
+   "fieldtype": "Section Break",
+   "label": "Voucher"
+  },
+  {
+   "bold": 1,
+   "description": "What happens to the student's account. Fee Charged / Fine / Other Debit <strong>debit</strong> the student (raise what is owed); Concession / Other Credit <strong>credit</strong> the student.",
+   "fieldname": "purpose",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Purpose",
+   "options": "Fee Charged\nFine / Penalty\nConcession\nOther Debit to Student\nOther Credit to Student",
+   "reqd": 1
+  },
+  {
+   "bold": 1,
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "default": "Today",
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Posting Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "voucher_col_break",
+   "fieldtype": "Column Break"
+  },
+  {
+   "bold": 1,
+   "fieldname": "ex_student",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Ex Student",
+   "options": "Ex Student",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "ex_student.student_name",
+   "fieldname": "student_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Student Name",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "ex_student.student_id",
+   "fieldname": "student_id",
+   "fieldtype": "Data",
+   "label": "Student ID",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "ex_student.course",
+   "fieldname": "course",
+   "fieldtype": "Data",
+   "label": "Course",
+   "read_only": 1
+  },
+  {
+   "fieldname": "balance_html",
+   "fieldtype": "HTML",
+   "label": "Student Balance"
+  },
+  {
+   "fieldname": "heads_section",
+   "fieldtype": "Section Break",
+   "label": "Ledgers"
+  },
+  {
+   "description": "The other side of the entry. Fee Charged / Fine: the income (and deposit) ledgers credited. Concession: the concession ledger debited. One line per ledger shows on the student's statement.",
+   "fieldname": "heads",
+   "fieldtype": "Table",
+   "label": "Ledgers",
+   "options": "Student Journal Voucher Head"
+  },
+  {
+   "fieldname": "amount_section",
+   "fieldtype": "Section Break",
+   "label": "Entry"
+  },
+  {
+   "bold": 1,
+   "fieldname": "total_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Total",
+   "read_only": 1
+  },
+  {
+   "fieldname": "preview_html",
+   "fieldtype": "HTML",
+   "label": "Entry Preview"
+  },
+  {
+   "fieldname": "amount_col_break",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The company's Ex-Students Receivable ledger. The student's side of the entry posts here.",
+   "fieldname": "control_account",
+   "fieldtype": "Link",
+   "label": "Ex-Students Ledger",
+   "no_copy": 1,
+   "options": "Account",
+   "read_only": 1
+  },
+  {
+   "fieldname": "remarks_section",
+   "fieldtype": "Section Break",
+   "label": "Narration"
+  },
+  {
+   "description": "Printed on the voucher and carried to the journal entry. Left blank, a narration is written from the purpose.",
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Narration"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "tracking_section",
+   "fieldtype": "Section Break",
+   "label": "Posting Status"
+  },
+  {
+   "description": "Positive = the student owes (Dr). Negative = an advance (Cr). Snapshot captured at submit.",
+   "fieldname": "balance_before",
+   "fieldtype": "Currency",
+   "label": "Balance Before",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "balance_after",
+   "fieldtype": "Currency",
+   "label": "Balance After",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "tracking_col_break",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "is_posted",
+   "fieldtype": "Check",
+   "label": "Is Posted",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "backend_je",
+   "fieldtype": "Link",
+   "label": "Backend Journal Entry",
+   "no_copy": 1,
+   "options": "Journal Entry",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Ex Student Journal Voucher",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-11-29 00:00:00",
+ "modified_by": "Administrator",
+ "module": "Dux Voucher",
+ "name": "Ex Student Journal Voucher",
+ "naming_rule": "By \"Naming Series\" field",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "student_name,purpose",
+ "show_title_field_in_link": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "student_name",
+ "track_changes": 1
+}

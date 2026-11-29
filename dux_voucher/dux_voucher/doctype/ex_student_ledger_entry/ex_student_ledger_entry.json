@@ -2,7 +2,7 @@
  "actions": [],
  "autoname": "hash",
  "creation": "2026-04-17 22:37:12.916903",
- "description": "Posted by Ex Student Opening Batch, Opening Adjustment, Receipt, Refund and Write-off. Read-only: to change a balance, cancel or adjust the voucher that posted it.",
+ "description": "Posted by Ex Student Opening Batch, Opening Adjustment, Receipt, Refund, Write-off and Journal Voucher. Read-only: to change a balance, cancel or adjust the voucher that posted it.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -127,7 +127,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-29 23:00:00.000000",
+ "modified": "2026-11-29 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Dux Voucher",
  "name": "Ex Student Ledger Entry",

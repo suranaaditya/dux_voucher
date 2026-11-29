@@ -133,9 +133,12 @@ frappe.ui.form.on("Student Journal Voucher", {
     heads_remove(frm) { _sjv_render(frm); },
 });
 
+// The rows are shared with Ex Student Journal Voucher, and Frappe keeps
+// these handlers by the child doctype alone — so they also fire inside
+// that form once this script has been loaded. Stay out of it.
 frappe.ui.form.on("Student Journal Voucher Head", {
-    account(frm) { _sjv_render(frm); },
-    amount(frm) { _sjv_render(frm); },
+    account(frm) { if (frm.doctype === "Student Journal Voucher") _sjv_render(frm); },
+    amount(frm) { if (frm.doctype === "Student Journal Voucher") _sjv_render(frm); },
 });
 
 

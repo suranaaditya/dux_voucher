@@ -16,6 +16,7 @@ POSTING_VOUCHERS = (
 	"Ex Student Receipt",
 	"Ex Student Refund",
 	"Ex Student Writeoff",
+	"Ex Student Journal Voucher",
 )
 
 

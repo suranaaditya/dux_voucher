@@ -1575,7 +1575,8 @@ def get_permitted_companies():
 #
 # Instead we read the app's own data:
 #   * Ex Student  → the denormalised `Ex Student Ledger Entry` table
-#                   (Opening Batch / Receipt / Refund / Write-off rows).
+#                   (Opening Batch / Receipt / Refund / Write-off /
+#                   Journal Voucher rows).
 #   * New Student → the union of submitted Student Fee Receipts (money in
 #                   → Credit) and Student Fee Refunds (money out → Debit).
 #
@@ -1592,6 +1593,9 @@ _EX_VT_LABEL = {
 	"Ex Student Receipt":       ("Fee Receipt",     "Receipt"),
 	"Ex Student Refund":        ("Fee Refund",      "Refund"),
 	"Ex Student Writeoff":      ("Write-off",       "Write-off"),
+	# One row per ledger on the voucher; the row's remark names the purpose
+	# and the ledger ("Fee Charged: Hostel Fee A/c").
+	"Ex Student Journal Voucher": ("Journal",       "Journal"),
 }
 
 

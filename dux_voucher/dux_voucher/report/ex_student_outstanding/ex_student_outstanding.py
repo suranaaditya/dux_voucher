@@ -61,6 +61,8 @@ def _columns():
         {'label': _('Batch'), 'fieldname': 'batch_year', 'fieldtype': 'Data', 'width': 80},
         {'label': _('Opening (Dr)'), 'fieldname': 'opening_dr', 'fieldtype': 'Currency', 'width': 115},
         {'label': _('Opening (Cr)'), 'fieldname': 'opening_cr', 'fieldtype': 'Currency', 'width': 115},
+        {'label': _('Charged'), 'fieldname': 'charged', 'fieldtype': 'Currency', 'width': 110},
+        {'label': _('Concession / Credit'), 'fieldname': 'credited', 'fieldtype': 'Currency', 'width': 140},
         {'label': _('Received'), 'fieldname': 'received', 'fieldtype': 'Currency', 'width': 110},
         {'label': _('Refunded'), 'fieldname': 'refunded', 'fieldtype': 'Currency', 'width': 110},
         {'label': _('Written Off'), 'fieldname': 'written_off', 'fieldtype': 'Currency', 'width': 110},
@@ -96,6 +98,12 @@ def _data(filters):
             COALESCE(SUM(CASE WHEN le.voucher_type IN ('Ex Student Opening Batch', 'Ex Student Opening Adjustment')
                               AND le.is_cancelled = 0 {date_clause}
                               THEN le.debit - le.credit ELSE 0 END), 0) AS opening_net,
+            COALESCE(SUM(CASE WHEN le.voucher_type = 'Ex Student Journal Voucher'
+                              AND le.is_cancelled = 0 {date_clause}
+                              THEN le.debit ELSE 0 END), 0) AS charged,
+            COALESCE(SUM(CASE WHEN le.voucher_type = 'Ex Student Journal Voucher'
+                              AND le.is_cancelled = 0 {date_clause}
+                              THEN le.credit ELSE 0 END), 0) AS credited,
             COALESCE(SUM(CASE WHEN le.voucher_type = 'Ex Student Receipt'
                               AND le.is_cancelled = 0 {date_clause}
                               THEN le.credit ELSE 0 END), 0) AS received,
@@ -123,7 +131,7 @@ def _data(filters):
         # its own side: a corrected student shows one opening figure.
         net = flt(r.pop('opening_net'), 2)
         r['opening_dr'], r['opening_cr'] = (net, 0.0) if net > 0 else (0.0, -net)
-        for k in ('received', 'refunded', 'written_off', 'outstanding'):
+        for k in ('charged', 'credited', 'received', 'refunded', 'written_off', 'outstanding'):
             r[k] = flt(r[k])
         # Compute balance_type from the signed outstanding
         if r['outstanding'] > 0.005:

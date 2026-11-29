@@ -24,6 +24,7 @@ SUPPORTED_DOCTYPES = (
     "Receipt Voucher",
     "Ex Student Receipt",
     "Ex Student Refund",
+    "Ex Student Journal Voucher",
     "Student Fee Receipt",
     "Student Fee Refund",
     "Student Journal Voucher",
