@@ -56,7 +56,8 @@ dux_voucher/                              repo root (pyproject, README, CLAUDE.m
     │   ├── v1_2/seed_student_fee_receipt_rule.py   adds the 8th rule on existing sites
     │   ├── v1_3/seed_ex_student_refund_rule.py     adds the 9th
     │   ├── v1_4/seed_student_fee_refund_rule.py    adds the 10th
-    │   └── v1_5/seed_trial_balance_roles.py        the two TB roles
+    │   ├── v1_5/seed_trial_balance_roles.py        the two TB roles
+    │   └── v1_9/seed_ex_student_journal_voucher_rule.py   adds the 12th rule
     ├── formatted_reports/                     formatted Excel exports (single-prefix)
     │   ├── PLAN.md                            v5 design contract for TB
     │   ├── build_v5_reference.py              visual logic source-of-truth
@@ -96,6 +97,11 @@ dux_voucher/                              repo root (pyproject, README, CLAUDE.m
         │   ├── ex_student/       + opening_row / opening_batch / receipt /
         │   │                       refund / writeoff / ledger_entry /
         │   │                       opening_adjustment (+ _row)
+        │   ├── ex_student_journal_voucher/    fee, fine, concession against an
+        │   │                                  ex-student under chosen ledgers;
+        │   │                                  ESJ-.YYYY.-; bulk create + sheet
+        │   │                                  upload; rows are
+        │   │                                  student_journal_voucher_head
         │   ├── inter_company_transfer/
         │   ├── ic_company_account_mapping/
         │   ├── inter_company_transfer_settings/
@@ -136,6 +142,7 @@ dux_voucher/                              repo root (pyproject, README, CLAUDE.m
         ├── print_format/                      polished print formats
         │   ├── dux_payment_voucher / dux_receipt_voucher
         │   ├── ex_student_receipt / ex_student_refund / ex_student_writeoff
+        │   ├── ex_student_journal_voucher
         │   └── student_fee_receipt / student_fee_refund
         ├── tests/
         │   ├── test_backdating.py             27 tests
@@ -157,6 +164,14 @@ dux_voucher/                              repo root (pyproject, README, CLAUDE.m
         │   ├── test_ex_student_batch_import.py  7 tests (batch CSV importer guards:
         │   │                                  write on the batch, create on Ex
         │   │                                  Student, the caller's own fresh upload)
+        │   ├── test_ex_student_journal_voucher.py  46 tests (student side per
+        │   │                                  purpose; which ledgers a head may
+        │   │                                  be; ledger-row remarks and
+        │   │                                  narration; reading a sheet: cells,
+        │   │                                  column kinds, headers to ledgers,
+        │   │                                  amounts, students; the upload as a
+        │   │                                  whole with stand-ins; a written-off
+        │   │                                  student is not left in credit)
         │   ├── test_trial_balance_views.py    71 tests (every view carries the
         │   │                                  prior-year P&L and ties; Cost Center /
         │   │                                  Project on a trust; By Party as a net;
@@ -225,6 +240,43 @@ ledger). Submittable doctypes:
   Receivable, Cr Bank/Cash); mirror of Receipt with reversed legs,
   orange-accented print format, soft-warn on Dr balance and overpay
 - **Ex Student Writeoff** — partial / full writeoff → posts JE
+- **Ex Student Journal Voucher** (`ESJ-.YYYY.-`) — charges an ex-student,
+  or credits one, under chosen ledgers: the Student Journal Voucher (§10)
+  for students who are not ledger parties, without its two transfers.
+  Fee Charged, Fine / Penalty and Other Debit debit the student;
+  Concession and Other Credit credit them. The purposes, the root types a
+  ledger may have for each and the checks on a ledger are imported from
+  the Student Journal Voucher, so the two cannot drift; here a ledger may
+  also not be Ex-Students Receivable itself or Temporary Opening (an
+  opening is corrected by an adjustment). The rows are the
+  `Student Journal Voucher Head` child table, shared as it is.
+  - **Posting:** one JE, the total on Ex-Students Receivable on the
+    student's side with no party and one line per ledger opposite; and
+    **one ledger row per ledger**, so the student's statement names each
+    head ("Fee Charged: Hostel Fee A/c") instead of one lump. The rows add
+    up to the JE's line on the receivable, which is what the
+    reconciliation compares.
+  - **Bulk Create** (list view): the same ledgers and amounts for every
+    enabled student ticked in a preview, which shows what each owes now
+    (one grouped query) and can tick only the students in credit.
+    **Upload Sheet** (list view): a .csv or .xlsx with a row per student
+    and a column per ledger, for amounts that differ. Students are matched
+    as the opening corrections match them, and nobody is created. Every
+    column that is not `ex_student` / `student_id` / `student_name` /
+    `remarks` must name exactly one ledger the purpose can take, with or
+    without the company suffix; one that does not, or a header used
+    twice, and **nothing is created**: the headers come back with the
+    reason. Both make **drafts**, one per student, each in its own
+    savepoint, and leave out a student who already has a draft of that
+    purpose or, unless unticked, a submitted one in the same Apr–Mar year.
+    The sheet is only read: it stays the uploader's own private file,
+    attached to nothing.
+  - **Cancel rule:** a voucher may not leave a student with a live
+    write-off in credit, which is the Opening Adjustment's rule and query
+    (`student_facts`, `written_off_advance`). A credit is checked on
+    submit, a debit when it is cancelled, both under the adjustment's
+    `FOR UPDATE` lock on the student. Cancelling the voucher cancels its
+    JE and the other way round, like its siblings.
 - **Ex Student Opening Adjustment** — corrects some students' openings
   without cancelling their batch (a batch posts ONE netted JE for every
   student in it, so cancelling it to fix one figure reversed everyone).
@@ -245,8 +297,9 @@ ledger). Submittable doctypes:
   single enabled student of the company, never creating one — and keeps
   the sheet on the voucher. Accounts User drafts; Accounts Manager /
   System Manager submit and cancel. **Every Ex Student voucher** (batch,
-  adjustment, receipt, refund, write-off) refuses a cancel that arrives
-  through its journal entry from someone without cancel on the voucher
+  adjustment, receipt, refund, write-off, journal voucher) refuses a
+  cancel that arrives through its journal entry from someone without
+  cancel on the voucher
   (`ex_student_ledger_entry.require_cancel_right`): the cascade runs with
   `ignore_permissions`, and an Accounts User could otherwise reverse a
   whole batch by cancelling its JE.
@@ -269,12 +322,16 @@ ledger). Submittable doctypes:
 labelled *Current Balance*: it has always been the net of every live row,
 receipts included. An Opening Batch cannot be cancelled while a live
 adjustment touches its students (the adjustment's difference would stand
-alone as the opening). Amending a cancelled Batch, Receipt, Writeoff or
-Adjustment works: each clears the inherited `backend_je` in `insert()`.
+alone as the opening). A Journal Voucher's rows are never part of the
+opening. Amending a cancelled Batch, Receipt, Writeoff, Adjustment or
+Journal Voucher works: each clears the inherited `backend_je` in
+`insert()`.
 
 `Ex Student Outstanding` (Script Report) shows each student's opening
-(netted onto one side), Received, Refunded, Written Off and Outstanding,
-and warns when the GL disagrees. **`Ex Student Reconciliation`** compares
+(netted onto one side), Charged and Concession / Credit (the Journal
+Voucher's debits and credits), Received, Refunded, Written Off and
+Outstanding, and warns when the GL disagrees.
+**`Ex Student Reconciliation`** compares
 Ex-Students Receivable with the students' rows per company and lists the
 entries behind any gap: postings on the account from outside the module
 (manual JVs, migration opening entries) and vouchers whose JE and rows
@@ -540,15 +597,15 @@ on `frappe.query_reports["Trial Balance"]` to wrap the report's
 
 A System-Manager-only Single doctype `Dux Backdating Settings`
 controls whether back-dated and forward-dated postings are accepted on
-eleven controlled doctypes. Each rule has independent `allow_*` flags
+twelve controlled doctypes. Each rule has independent `allow_*` flags
 plus day caps; **`max_days_* = 0` is treated as unlimited**, mirroring
 the natural "checked = open, integer = limit" semantics. A global
 bypass-roles list short-circuits the check for users holding any of
 those roles.
 
-The eleven controlled doctypes:
+The twelve controlled doctypes:
 
-- Payment Voucher · Receipt Voucher · Ex Student Receipt · Ex Student Refund · Student Fee Receipt · Student Fee Refund · Student Journal Voucher · Journal Entry
+- Payment Voucher · Receipt Voucher · Ex Student Receipt · Ex Student Refund · Ex Student Journal Voucher · Student Fee Receipt · Student Fee Refund · Student Journal Voucher · Journal Entry
 - Purchase Order (uses `transaction_date`, configured per-rule via the
   optional `date_field` override)
 - Purchase Receipt · Purchase Invoice
@@ -561,16 +618,20 @@ wired in `hooks.py`. Sub-millisecond no-op when the master switch is
 off, so the cost on every controlled-doctype save is negligible
 unless the policy is actively enforced.
 
-**Adding a 12th needs THREE edits, not one:**
+**Adding a 13th needs FOUR edits, not one:**
 
 1. `SUPPORTED_DOCTYPES` in `doctype/dux_backdating_settings/dux_backdating_settings.py`
 2. the `target_doctype` **Select options string** in
    `doctype/dux_backdating_rule/dux_backdating_rule.json` — *and bump its
    `modified` timestamp* so migrate re-syncs it
 3. a new `patches/v1_N/seed_…_rule.py` + a line in `patches.txt`
+4. a `validate` entry for it in `doc_events` (`hooks.py`)
 
 Missing step 2 makes `bench migrate` fail with
-`Row #N: DocType cannot be "X". It should be one of …`.
+`Row #N: DocType cannot be "X". It should be one of …`. Missing step 4
+fails silently: the rule row is there and nothing ever asks it. Ex Student
+Refund went without its hook until the Ex Student Journal Voucher was
+wired in.
 
 ### 7. New Student Admission Receipts
 
@@ -985,6 +1046,16 @@ form and the list.
 
 ## Recently Completed
 
+- [x] **Ex Student Journal Voucher** — a fee, a fine or a concession
+      against an ex-student under chosen ledgers, which the module could
+      not post before (it only knew openings, receipts, refunds and
+      write-offs). One JE on Ex-Students Receivable and one student ledger
+      row per ledger; Bulk Create for the same charge to many students and
+      Upload Sheet for a column per ledger, both making drafts; a
+      written-off student is never left in credit; print format; the
+      Charged and Concession / Credit columns on Ex Student Outstanding;
+      the 12th controlled doctype of the Backdating Policy (`v1_9`), with
+      the `validate` hook Ex Student Refund had been missing
 - [x] **Dux Trial Balance: a column per company** — By Account and By
       Party show each company's figure beside the consolidated one, on the
       page, in the workbook (a sheet per figure) and in the classic
@@ -1190,6 +1261,13 @@ Production has never been affected.
   `bench migrate` silently skipped it, so JSON edits stopped applying.
   Sanity-check that a doctype JSON says `"doctype": "DocType"` before
   assuming a migrate no-op is fine.
+- **Form handlers on a child table are kept by the child doctype alone.**
+  `frappe.ui.form.on("<Child DocType>", …)` fires in EVERY form whose
+  table uses that child doctype, once the script has been loaded in the
+  browser. `Student Journal Voucher Head` is the table of both Student
+  Journal Voucher and Ex Student Journal Voucher, so each script's row
+  handlers start with a `frm.doctype` check; without it one form's
+  handler runs inside the other and fails on fields that are not there.
 - **Never put two git worktrees on the same branch.** A branch ref is
   shared across worktrees, so when one session commits, the ref advances
   underneath the other while its files stay old — and git reads that gap
@@ -1235,6 +1313,7 @@ Notable cross-cutting files when you need to find something fast:
 | Voucher controllers | `dux_voucher/dux_voucher/doctype/{payment,receipt}_voucher/` |
 | Ex-student lifecycle | `dux_voucher/dux_voucher/doctype/ex_student*/` |
 | Ex-student opening corrections + CSV matching | `doctype/ex_student_opening_adjustment/`, `api/ex_student_api.py` |
+| Ex-student fees, fines, concessions; bulk create; sheet upload | `doctype/ex_student_journal_voucher/` (`check_head`, `bulk_preview` / `bulk_create`, `import_from_sheet`) |
 | Ex-student GL reconciliation + nightly alert | `api/ex_student_recon.py`, `report/ex_student_reconciliation/` |
 | Set Project on a PO and everything made from it | `dux_voucher/dux_voucher/api/project_tagging.py` + `public/js/purchase_order_project.js` |
 
